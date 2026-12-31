@@ -1,0 +1,102 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Manage OpenTofu CLI, providers and modules and maintain existing provider lockfiles",
+  // Read the CLI version from .opentofu-version and look up OpenTofu releases on GitHub.
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)\\.opentofu-version$/"
+      ],
+      "matchStrings": [
+        "(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "opentofu/opentofu",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  // Use Renovate's Terraform manager to refresh existing .terraform.lock.hcl files.
+  "terraform": {
+    "lockFileMaintenance": {
+      "enabled": true
+    }
+  },
+  "packageRules": [
+    // Label updates found by the Terraform manager in OpenTofu projects.
+    {
+      "matchManagers": [
+        "terraform"
+      ],
+      "addLabels": [
+        "opentofu"
+      ]
+    },
+    // Renovate's Terraform manager normally resolves required_version against HashiCorp Terraform.
+    // The .tofu extension identifies OpenTofu configuration.
+    {
+      "matchManagers": [
+        "terraform"
+      ],
+      "matchDepTypes": [
+        "required_version"
+      ],
+      "matchFileNames": [
+        "**/*.tofu"
+      ],
+      "overridePackageName": "opentofu/opentofu",
+      "commitMessageTopic": "OpenTofu required_version"
+    },
+    // For providers with no selected registry, try OpenTofu first and then Terraform.
+    {
+      "matchManagers": [
+        "terraform"
+      ],
+      "matchDatasources": [
+        "terraform-provider"
+      ],
+      "defaultRegistryUrls": [
+        "https://registry.opentofu.org",
+        "https://registry.terraform.io"
+      ]
+    },
+    // Renovate exposes other locked registries directly, but leaves registryUrls unset for Terraform's default.
+    {
+      "matchManagers": [
+        "terraform"
+      ],
+      "matchDatasources": [
+        "terraform-provider"
+      ],
+      "matchJsonata": [
+        "$exists(lockedVersion) and $count(registryUrls) = 0"
+      ],
+      "defaultRegistryUrls": [
+        "https://registry.terraform.io"
+      ]
+    },
+    // Module lookups use a single default registry. Explicit module sources can select another.
+    {
+      "matchManagers": [
+        "terraform"
+      ],
+      "matchDatasources": [
+        "terraform-module"
+      ],
+      "defaultRegistryUrls": [
+        "https://registry.opentofu.org"
+      ]
+    },
+    // Apply the same label to CLI updates tracked through GitHub releases.
+    {
+      "matchDatasources": [
+        "github-releases"
+      ],
+      "matchPackageNames": [
+        "opentofu/opentofu"
+      ],
+      "addLabels": [
+        "opentofu"
+      ]
+    }
+  ]
+}

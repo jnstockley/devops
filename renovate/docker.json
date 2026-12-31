@@ -1,0 +1,9 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Apply both Dockerfile and Docker Compose presets",
+  // Load both digest-pinning policies from the same ref as this preset.
+  "extends": [
+    "./docker/images",
+    "./docker/containers"
+  ]
+}

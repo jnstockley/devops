@@ -1,6 +1,6 @@
 # Publish Docker images and Python packages
 
-Set up [CI](../README.md#start-with-ci) in the **consuming repository** first. The shared CI workflow builds the wheel, source distribution, and OCI archive. The publishing jobs run only after CI succeeds and download those artifacts from the same workflow run.
+Set up [CI](workflows.md#start-with-ci) in the **consuming repository** first. The shared CI workflow builds the wheel, source distribution, and OCI archive. The publishing jobs run only after CI succeeds and download those artifacts from the same workflow run.
 
 ## Set up the destinations
 
@@ -36,7 +36,7 @@ permissions:
 jobs:
   ci:
     # yamllint disable-line rule:line-length
-    uses: jnstockley/workflows/.github/workflows/ci-cd.yml@SHARED_WORKFLOW_SHA
+    uses: jnstockley/devops/.github/workflows/ci-cd.yml@SHARED_WORKFLOW_SHA
 
   docker-publish:
     needs: ci
@@ -45,7 +45,7 @@ jobs:
       ((github.event_name == 'release' && github.event.action == 'published') ||
        (github.event_name == 'push' && github.ref == 'refs/heads/main'))
     # yamllint disable-line rule:line-length
-    uses: jnstockley/workflows/.github/workflows/publish-docker.yml@SHARED_WORKFLOW_SHA
+    uses: jnstockley/devops/.github/workflows/publish-docker.yml@SHARED_WORKFLOW_SHA
     permissions:
       contents: read
       packages: write

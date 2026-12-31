@@ -1,15 +1,24 @@
-# Repository Guidelines
+# Repository instructions
 
-## Project structure
+This repository provides reusable GitHub Actions workflows and shareable Renovate presets. Start with the guide for the area you are changing.
 
-- `.github/workflows/ci-cd.yml` runs caller CI and builds Python and OCI artifacts. `publish-docker.yml` publishes the OCI artifact.
-- `.github/workflows/workflow-smoke.yml` runs the PR smoke checks. Its fixture and the release and publication regression tests live in `tests/workflow-smoke/`.
-- `.github/workflows/release-labels.yml` validates PR labels. `.github/workflows/release-workflows.yml` calls `.github/scripts/release-workflows.py` to tag and publish the shared workflows.
-- `renovate.json` controls dependency updates. `.github/rulesets/main-smoke-check.json` defines the required checks on `main`.
+## Project map
 
-## Local development
+- [Workflow guide](docs/workflows.md) and [publishing guide](docs/publishing.md) cover the reusable CI and Docker publishing workflows in `.github/workflows/`.
+- [Renovate guide](renovate/README.md) covers shared consumer policy in `renovate/`. The root [`renovate.json`](renovate.json) controls updates for this repository.
+- [Maintenance guide](docs/maintaining.md) covers branch checks, local Renovate policy, and releases. The [release script](.github/scripts/release-workflows.py) handles reusable workflow versioning.
+- `tests/workflow-smoke/` is the Python and OCI smoke fixture. Regression tests for the fixture, publishing, and releases live in `tests/workflow-smoke/tests/`.
 
-From the repository root, use uv and Python 3.12 to run the fixture checks. Match the uv version pinned in `.github/workflows/ci-cd.yml` when verifying the hosted configuration.
+## Compatibility and style
+
+- Treat reusable workflow inputs, secrets, outputs, and preset paths as caller-facing interfaces. Update the relevant workflow, publishing, or Renovate guide when changing consumer-facing behavior.
+- Use two-space indentation in YAML, four spaces in Python, and lowercase kebab-case for workflow filenames and inputs. Pin third-party GitHub Actions to full commit SHAs and retain the version comments.
+- Keep [PR smoke checks](.github/workflows/workflow-smoke.yml) and [preset validation](.github/workflows/validate-renovate.yml) read-only. Use test doubles for GitHub and registry calls that would publish.
+- Name smoke test files `test_*.py` and test functions `test_*`. The fixture reports branch coverage without a minimum threshold.
+
+## Validation
+
+Run the checks relevant to the change from the repository root. For the smoke fixture, use Python 3.12 and match the uv version pinned in [`ci-cd.yml`](.github/workflows/ci-cd.yml) when reproducing hosted CI.
 
 ```bash
 uv sync --project tests/workflow-smoke --locked --python 3.12
@@ -22,19 +31,17 @@ uv run --project tests/workflow-smoke --no-sync ruff format --check .
 )
 ```
 
-For workflow changes, run the same actionlint command as [`workflow-smoke.yml`](.github/workflows/workflow-smoke.yml). The current pin needs the narrow exception for GitHub’s `concurrency.queue` field.
+For workflow changes, match the actionlint version in [`workflow-smoke.yml`](.github/workflows/workflow-smoke.yml). The current pin needs the narrow exception for GitHub's `concurrency.queue` field.
 
 ```bash
 actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/*.yml
 yamllint --strict .github/workflows .yamllint.yml tests/workflow-smoke/check-yaml.yml
 ```
 
-## Style and compatibility
+For shared Renovate changes, run the [JSON lint, formatting, and Renovate checks](renovate/README.md#validate-changes). Pass the root `renovate.json` explicitly to Renovate's validator when changing this repository's own policy.
 
-Use two-space indentation in YAML, four spaces in Python, and lowercase kebab-case for workflow filenames and inputs. Pin third-party actions to full commit SHAs and keep the version comments. Treat reusable workflow inputs, secrets, and outputs as caller-facing interfaces. Update [`README.md`](README.md) and the [publishing example](docs/publishing.md) when those interfaces change.
-
-Keep smoke tests under `tests/workflow-smoke/tests/`, with `test_*.py` filenames and `test_*` functions. Keep the PR smoke workflow read-only and use test doubles for GitHub or registry calls that would publish. The fixture reports branch coverage without a configured minimum.
+For documentation changes, verify links and examples against the files they describe.
 
 ## Pull requests
 
-Use short, imperative commit subjects. Describe caller impact and checks run in the PR. The `main` ruleset requires an up-to-date branch and passing **Workflow smoke checks** and **Release label** checks. Apply at least one of `major`, `minor`, or `patch`. See the [release instructions](README.md#release-a-workflow-version) for examples.
+Use short, imperative commit subjects. Describe caller impact and checks run in the PR. The [`main` ruleset](.github/rulesets/main-smoke-check.json) requires an up-to-date branch and passing **Workflow smoke checks** and **Release label** checks. Apply at least one of `major`, `minor`, or `patch` using the [release instructions](docs/maintaining.md#release-a-workflow-version).

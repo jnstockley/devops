@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Manage dependencies in Home Assistant custom integration manifests",
+  // Read Python requirements from Home Assistant custom integration manifests.
+  "homeassistant-manifest": {
+    "enabled": true
+  },
+  // Identify PRs for integration manifest dependencies.
+  "packageRules": [
+    {
+      "matchManagers": [
+        "homeassistant-manifest"
+      ],
+      "addLabels": [
+        "home_assistant"
+      ]
+    }
+  ]
+}

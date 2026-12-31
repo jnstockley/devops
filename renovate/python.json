@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Manage Python dependencies and monthly uv lock maintenance",
+  // Refresh existing uv and PDM lockfiles on the base preset's maintenance schedule.
+  "pep621": {
+    "lockFileMaintenance": {
+      "enabled": true
+    }
+  },
+  // Label dependency updates across Python managers.
+  "packageRules": [
+    {
+      "matchCategories": [
+        "python"
+      ],
+      "addLabels": [
+        "python"
+      ]
+    }
+  ]
+}

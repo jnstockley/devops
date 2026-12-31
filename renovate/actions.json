@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Pin GitHub Actions and reusable workflows and track annotated workflow tool versions",
+  "extends": [
+    // Pin action and reusable workflow references to commits and retain readable version comments.
+    "helpers:pinGitHubActionDigestsToSemver",
+    // Track workflow variables ending in _VERSION when they have a Renovate annotation.
+    "customManagers:githubActionsVersions"
+  ],
+  "packageRules": [
+    // Label updates found by the built-in GitHub Actions manager.
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "addLabels": [
+        "github_actions"
+      ]
+    }
+  ]
+}

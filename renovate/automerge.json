@@ -1,0 +1,27 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Opt in to PR automerge for timestamped minor, patch and digest updates after checks pass",
+  // Let Renovate merge eligible PRs after checks pass.
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "packageRules": [
+    // Keep major updates, initial pins, and lockfile maintenance outside the opt-in.
+    {
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "automerge": true
+    },
+    // Require a timestamp for the proposed update across all datasources.
+    // A new digest for the same Docker tag usually has no timestamp and requires manual review.
+    {
+      "description": "Review updates without a release timestamp manually",
+      "matchJsonata": [
+        "$not($type(releaseTimestamp) = 'string' and releaseTimestamp != '')"
+      ],
+      "automerge": false
+    }
+  ]
+}

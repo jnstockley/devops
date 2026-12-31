@@ -1,0 +1,153 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared defaults for jnstockley repositories",
+  // Start with Renovate's recommended rules and report dependencies that appear abandoned.
+  "extends": [
+    "config:recommended",
+    "abandonments:recommended"
+  ],
+  // Set PR assignees in the consuming repository's root renovate.json.
+  // Cap open update PRs and offer config migrations when needed.
+  "prConcurrentLimit": 5,
+  "configMigration": true,
+  // Apply common labels and add a label for the update type on each PR.
+  "labels": [
+    "dependencies",
+    "renovate"
+  ],
+  "addLabels": [
+    "renovate::{{updateType}}"
+  ],
+  // Wait for internal checks, keep patch and minor updates separate, and default to manual merges.
+  "internalChecksFilter": "strict",
+  "separateMinorPatch": true,
+  "automerge": false,
+  // Keep security fixes visible without the regular release cooldown and review them manually.
+  "vulnerabilityAlerts": {
+    "addLabels": [
+      "renovate::security"
+    ],
+    "minimumReleaseAge": null,
+    "automerge": false
+  },
+  // Run enabled lockfile maintenance on the first day of each month.
+  "lockFileMaintenance": {
+    "schedule": [
+      "* * 1 * *"
+    ]
+  },
+  "packageRules": [
+    // Apply the cooldown to eligible version changes. A missing timestamp still allows a PR.
+    {
+      "description": "Wait seven days for version releases with timestamps from supported datasources",
+      "matchDatasources": [
+        "github-releases",
+        "github-tags",
+        "npm",
+        "pypi",
+        "terraform-module",
+        "terraform-provider"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "7 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    // Label container image updates across managers, including images referenced in workflows.
+    {
+      "description": "Label dependencies on container images",
+      "matchDatasources": [
+        "docker"
+      ],
+      "addLabels": [
+        "docker"
+      ]
+    },
+    // Match bare Docker Hub image names and explicit Docker Hub hosts for tag cooldowns.
+    {
+      "description": "Wait seven days for Docker Hub tag releases with timestamps",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "/^(?:(?:docker\\.io|index\\.docker\\.io|registry-1\\.docker\\.io)\\/)?(?:[^./:]+\\/)?[^/]+$/i",
+        "!localhost/**"
+      ],
+      // Honor an explicitly configured registry before applying the Docker Hub cooldown.
+      "matchJsonata": [
+        "$count(registryUrls) = 0 or $matchRegexOrGlob(registryUrls[0], [\"/^https?:[/][/](?:docker[.]io|index[.]docker[.]io|registry-1[.]docker[.]io)[/]?$/i\"])"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "minimumReleaseAge": "7 days"
+    },
+    // Apply a shorter cooldown to Docker Hub service tags in Compose files.
+    {
+      "description": "Use a three-day cooldown for Docker Hub Compose tag releases",
+      "matchManagers": [
+        "docker-compose"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "/^(?:(?:docker\\.io|index\\.docker\\.io|registry-1\\.docker\\.io)\\/)?(?:[^./:]+\\/)?[^/]+$/i",
+        "!localhost/**"
+      ],
+      "matchJsonata": [
+        "$count(registryUrls) = 0 or $matchRegexOrGlob(registryUrls[0], [\"/^https?:[/][/](?:docker[.]io|index[.]docker[.]io|registry-1[.]docker[.]io)[/]?$/i\"])"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "minimumReleaseAge": "3 days"
+    },
+    // Batch minor and patch releases for individual actions identified by the GitHub Actions manager.
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "GitHub Actions",
+      "groupSlug": "github-actions"
+    },
+    // Batch minor and patch updates for pytest, its plugins, and Ruff.
+    {
+      "matchManagers": [
+        "pep621",
+        "poetry",
+        "pip_requirements"
+      ],
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchPackageNames": [
+        "pytest",
+        "pytest-*",
+        "ruff"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Python lint and test tools",
+      "groupSlug": "python-lint-and-test"
+    }
+  ]
+}

@@ -33,15 +33,17 @@ jobs:
               biome ci --config-path=.github/biome-renovate.json {} +
 
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
-    container:
-      image: ghcr.io/renovatebot/renovate:45.35.0@sha256:07a609ee507f0d59a362ff3e0dfb52cd68d5506fe585b3c46932dcf3fa17d302
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Validate shared presets
         run: |
-          find renovate -type f \( -name '*.json' -o -name '*.jsonc' \) \
-            -exec renovate-config-validator --strict --no-global {} +
+          docker run --rm --network none \
+            --mount "type=bind,source=${GITHUB_WORKSPACE}/renovate,target=/workspace/renovate,readonly" \
+            --workdir /workspace --entrypoint sh \
+            ghcr.io/renovatebot/renovate:45.35.0@sha256:07a609ee507f0d59a362ff3e0dfb52cd68d5506fe585b3c46932dcf3fa17d302 \
+            -eu -c 'find renovate -type f \( -name "*.json" -o -name "*.jsonc" \) \
+              -exec renovate-config-validator --strict --no-global {} +'

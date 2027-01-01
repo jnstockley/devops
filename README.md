@@ -8,6 +8,7 @@ Use [CI](.github/workflows/ci-cd.yml) to lint and test Python projects, build Py
 
 - [Workflow guide](docs/workflows.md) covers setup, inputs, secrets, and build outputs.
 - [Publishing guide](docs/publishing.md) covers publishing to PyPI, GHCR, and Docker Hub from a consuming repository.
+- [Security scanning guide](docs/security-scanning.md) covers six opt-in scanners, pull request reports, and publishing deduplicated findings to GitHub Code Scanning from `main`.
 
 ## Shared Renovate presets
 

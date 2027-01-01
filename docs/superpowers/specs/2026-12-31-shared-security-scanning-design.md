@@ -1,0 +1,37 @@
+# Shared security scanning design
+
+The [caller guide](../../security-scanning.md) documents the implemented workflow interfaces. The [implementation plan](../plans/2026-12-31-shared-security-scanning.md#implementation-status) records verified behavior and the live checks still outstanding.
+
+## Scope and defaults
+
+The reusable security workflow scans the caller's source and the exact build artifacts produced by its CI run. Each scanner is independently opt-in. Pull requests targeting `main` run on opening, reopening, and new commits. Pushes to `main` run the scans and publish the consolidated results to Code Scanning in the calling repository.
+
+| Input | Tool | Reporting policy |
+| --- | --- | --- |
+| `scan-python-package` | Trivy | High or Critical package vulnerabilities with a known fixed version. |
+| `scan-docker-image` | Trivy | High or Critical package vulnerabilities with a known fixed version. |
+| `scan-git-secrets` | Gitleaks | All findings from the configured rules. Gitleaks findings retain their unscored status. |
+| `scan-static-code` | Semgrep CE | All findings from the pinned security rules, including informational findings. |
+| `scan-actions-security` | zizmor | All severity levels from the enabled rules, including informational findings. |
+| `scan-iac` | Trivy config | High and Critical misconfigurations in supported files, including Terraform/OpenTofu, Kubernetes, Helm, and Dockerfiles. |
+
+All six inputs default to `false`. For package vulnerabilities, a known fixed version means the advisory identifies a fix for the affected package or distribution. Whether that version fits the project's current dependency constraints is a separate remediation question. [Trivy image](https://trivy.dev/docs/dev/references/configuration/cli/trivy_image/) · [Trivy IaC](https://trivy.dev/docs/latest/guide/scanner/misconfiguration/) · [Gitleaks](https://github.com/gitleaks/gitleaks) · [Semgrep](https://docs.semgrep.dev/customize-semgrep-ce) · [zizmor](https://docs.zizmor.sh/usage/)
+
+`block-on-findings` defaults to `false`. When enabled, each PR scanner fails its check after saving its report if that report contains a High or Critical finding or any Gitleaks finding. Other unscored findings are report-only. The threshold applies to the full report, including pre-existing findings in the scanned snapshot or history. The caller must require the relevant PR checks in its `main` ruleset to prevent merging. Operational failures fail the check independently of findings. [GitHub required status checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging)
+
+## Approach
+
+Call `security-scan.yml` once. All enabled scan jobs become eligible to run in parallel at the same point, subject to runner availability. When a built-artifact scanner is enabled, that point is after the existing CI call has finished and exposed its build artifact IDs. The source-only caller example can call the scan workflow directly. Each scanner writes an individual report and a job summary. A separate `publish-security-reports.yml` call depends on the whole scan workflow and runs only for `push` to `refs/heads/main`, with `security-events: write`. Its single job downloads, validates, deduplicates, and uploads the reports. PRs retain their individual reports and checks. [Current CI workflow](../../../.github/workflows/ci-cd.yml) · [Reusable workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)
+
+The shared start matches the requested scheduling and reuses the existing CI outputs. A two-phase call would start source scans earlier and give the scanners different starting points. A separately callable build job could move the common start earlier, with additional scope in CI and release integration.
+
+## Scan inputs and report handling
+
+- Scan the same checkout as CI. Use the full Git history reachable from that revision for Gitleaks. Process historical findings without copying secret values, matches, snippets, or raw scanner excerpts into logs, artifacts, or SARIF. Verify a historical-only finding can be represented and ingested using a repository-relative location without implying the secret appears in the current file. [Gitleaks history scanning](https://github.com/gitleaks/gitleaks#git) · [GitHub SARIF locations](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support)
+- Read wheel and source distribution metadata, check the pair is consistent, and audit the resolved runtime dependencies against the caller's `uv.lock`. Validate wheel requirements against the locked inventory. Keep the base runtime dependency scope for the first release. Inspect the distributions as data without installing them or executing their contents. Use the existing OCI archive, enumerate runnable manifests, and scan each platform without starting the image. [Trivy Python coverage](https://trivy.dev/docs/latest/guide/coverage/language/python/) · [Current OCI smoke check](../../../.github/workflows/workflow-smoke.yml)
+- Each job writes a report to runner storage and uploads it as a same-run Actions artifact. Use immutable IDs and validate report identity, schema, and coverage on download. The main-push final job saves the combined SARIF and a coverage summary. A declared CI skip, such as Docker Hardened Images on a fork or Dependabot PR, is visible as skipped coverage. Unexpectedly missing or malformed reports suppress Code Scanning publication and fail the check. [GitHub workflow artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data) · [Current CI coverage behavior](../../workflows.md#configure-ci)
+- Deduplicate package findings by the advisory ID reported by Trivy, normalized package identity, and installed version. Preserve the affected build artifacts and platforms. Keep different advisory IDs, packages, or versions separate. Deduplicate other findings with stable scanner rule and occurrence identity, preserving separate locations and secret occurrences. Use stable SARIF categories and fingerprints so reruns track the same alerts. Use existing repository paths as anchors where possible and submit successful empty reports for enabled categories. Verify that GitHub ingests historic-only and artifact-derived findings and clears resolved alerts across consecutive uploads. [GitHub SARIF ingestion and categories](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file)
+
+## Verification and rollout
+
+Run the repository's pinned workflow and YAML checks. Extend the existing read-only smoke coverage with representative artifact and report fixtures. Cover each opt-in flag, all-off behavior, severity mapping, fixed-version filtering, both OCI architectures, deduplication, secret redaction, expected skips, failed or missing reports, and both PR gate modes. Exercise fork and Dependabot permission paths and test the uploader with a test double. Verify live SARIF ingestion in a Code Scanning-enabled repository before relying on alert lifecycle behavior. Document caller setup and register the new reusable workflow and any shipped helper paths in release change detection. [Repository validation instructions](../../../AGENTS.md) · [Release workflow detection](../../../.github/scripts/release-workflows.py)

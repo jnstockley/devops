@@ -6,7 +6,8 @@ Use these workflows to lint and test a Python project, build a wheel and source 
 | --- | --- |
 | [`ci-cd.yml`](../.github/workflows/ci-cd.yml) | Run Python CI and produce Python and OCI artifacts. |
 | [`publish-docker.yml`](../.github/workflows/publish-docker.yml) | Publish the OCI artifact to GHCR, Docker Hub, or both. |
-| [PyPI and Docker publishing guide](publishing.md) | Add publishing to the consuming repository, including PyPI Trusted Publishing. |
+| [`security-scan.yml`](../.github/workflows/security-scan.yml) | Run opt-in security scans for source, Git history, workflows, infrastructure, and build artifacts. |
+| [`publish-security-reports.yml`](../.github/workflows/publish-security-reports.yml) | Publish a consolidated report to the calling repository's Code Scanning on pushes to `main`. |
 
 ## Start with CI
 
@@ -59,3 +60,7 @@ The workflow exposes `python-artifact-id`, `docker-artifact-id`, and `docker-ver
 ## Publish artifacts
 
 Use the [publishing guide](publishing.md) to publish wheels and source distributions to PyPI or images to GHCR or Docker Hub. Publishing reuses the artifacts from the caller's CI job.
+
+## Scan source and build artifacts
+
+Use the [security scanning guide](security-scanning.md) to enable individual scanners. The build scanners consume `python-artifact-id` and `docker-artifact-id` from the same CI run. The guide also shows a source-only caller with no CI dependency.

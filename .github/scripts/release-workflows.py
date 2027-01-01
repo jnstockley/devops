@@ -9,6 +9,9 @@ import sys
 WORKFLOWS = (
     ".github/workflows/ci-cd.yml",
     ".github/workflows/publish-docker.yml",
+    ".github/workflows/security-scan.yml",
+    ".github/workflows/publish-security-reports.yml",
+    ".github/scripts/security_scanning/",
 )
 VERSION_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 RELEASE_LABELS = ("major", "minor", "patch")

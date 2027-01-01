@@ -5,13 +5,14 @@ This repository provides reusable GitHub Actions workflows and shareable Renovat
 ## Project map
 
 - [Workflow guide](docs/workflows.md) and [publishing guide](docs/publishing.md) cover the reusable CI and Docker publishing workflows in `.github/workflows/`.
+- [Security scanning guide](docs/security-scanning.md) covers the reusable scan and Code Scanning publisher workflows. Shared scan and report helpers live in `.github/scripts/security_scanning/`.
 - [Renovate guide](renovate/README.md) covers shared consumer policy in `renovate/`. The root [`renovate.json`](renovate.json) controls updates for this repository.
 - [Maintenance guide](docs/maintaining.md) covers branch checks, local Renovate policy, and releases. The [release script](.github/scripts/release-workflows.py) handles reusable workflow versioning.
-- `tests/workflow-smoke/` is the Python and OCI smoke fixture. Regression tests for the fixture, publishing, and releases live in `tests/workflow-smoke/tests/`.
+- `tests/workflow-smoke/` is the Python and OCI smoke fixture. Regression tests for the fixture, publishing, security scanning, and releases live in `tests/workflow-smoke/tests/`.
 
 ## Compatibility and style
 
-- Treat reusable workflow inputs, secrets, outputs, and preset paths as caller-facing interfaces. Update the relevant workflow, publishing, or Renovate guide when changing consumer-facing behavior.
+- Treat reusable workflow inputs, secrets, outputs, and preset paths as caller-facing interfaces. Update the relevant workflow, publishing, security scanning, or Renovate guide when changing consumer-facing behavior.
 - Use two-space indentation in YAML, four spaces in Python, and lowercase kebab-case for workflow filenames and inputs. Pin third-party GitHub Actions to full commit SHAs and retain the version comments.
 - Keep [PR smoke checks](.github/workflows/workflow-smoke.yml) and [preset validation](.github/workflows/validate-renovate.yml) read-only. Use test doubles for GitHub and registry calls that would publish.
 - Name smoke test files `test_*.py` and test functions `test_*`. The fixture reports branch coverage without a minimum threshold.

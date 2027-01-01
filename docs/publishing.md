@@ -2,6 +2,8 @@
 
 Set up [CI](workflows.md#start-with-ci) in the **consuming repository** first. The shared CI workflow builds the wheel, source distribution, and OCI archive. The publishing jobs run only after CI succeeds and download those artifacts from the same workflow run.
 
+The [security scanning workflows](security-scanning.md) can scan those same artifacts and publish findings to Code Scanning. The registry publishing jobs in this guide depend on CI. The optional security gate applies to pull requests.
+
 ## Set up the destinations
 
 - **GitHub Container Registry (GHCR)** uses the caller’s `GITHUB_TOKEN`. Give the Docker publishing job `contents: read` and `packages: write`. The image name is `ghcr.io/<owner>/<repository>` in lowercase. If the package already exists, grant the caller repository write access in the package settings. Set package visibility separately if you want public pulls.

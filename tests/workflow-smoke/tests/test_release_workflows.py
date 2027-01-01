@@ -40,6 +40,25 @@ def test_no_release_for_internal_only_changes(release, monkeypatch):
     assert release["release_bump"]("base", "head") is None
 
 
+def test_release_tracks_security_workflows_and_shipped_helpers(release, monkeypatch):
+    def command(*args):
+        assert set(args[args.index("--") + 1 :]) >= {
+            ".github/workflows/security-scan.yml",
+            ".github/workflows/publish-security-reports.yml",
+            ".github/scripts/security_scanning/",
+        }
+        return "test-sha"
+
+    monkeypatch.setitem(release, "command", command)
+    monkeypatch.setitem(
+        release,
+        "github_list",
+        lambda _: [{"number": 7, "merged_at": "date", "base": {"ref": "main"}}],
+    )
+    monkeypatch.setitem(release, "labels_at_merge", lambda _: {"minor"})
+    assert release["release_bump"]("base", "head") == "minor"
+
+
 def test_missing_pr_blocks_release_with_actionable_error(release, monkeypatch):
     monkeypatch.setitem(release, "command", lambda *_: "test-sha")
     monkeypatch.setitem(release, "github_list", lambda _: [])

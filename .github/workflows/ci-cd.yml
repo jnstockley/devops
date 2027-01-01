@@ -48,6 +48,10 @@ name: Python CI/CD
           uv run --no-sync python -m pytest -ra --strict-config --strict-markers
           --cov=src --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
           --junitxml=junit.xml
+      test-env:
+        description: JSON object of string-valued environment variables for the test command.
+        type: string
+        default: '{}'
       build-python:
         description: Build and upload a Python wheel and source distribution.
         type: boolean
@@ -75,6 +79,8 @@ name: Python CI/CD
     secrets:
       codecov-token:
         description: Optional Codecov upload token.
+      test-secret-env:
+        description: JSON object of secret environment variables for the test command.
       dhi-username:
         description: Docker ID for authenticating to dhi.io.
       dhi-token:
@@ -143,11 +149,46 @@ jobs:
         working-directory: ${{ inputs.project-directory }}
         env:
           TEST_COMMAND: ${{ inputs.test-command }}
+          TEST_ENV_JSON: ${{ inputs.test-env }}
+          TEST_SECRET_ENV_JSON: ${{ secrets.test-secret-env }}
           UV_PYTHON: ${{ inputs.python-version != '' && steps.python.outputs.python-path || '' }}
         run: |
           export PYTHONPATH="src/${PYTHONPATH:+:$PYTHONPATH}"
           mkdir -p logs
-          bash -e -o pipefail -c "$TEST_COMMAND"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+
+
+          def read_env(raw, option):
+              try:
+                  values = json.loads(raw or "{}")
+              except ValueError:
+                  raise SystemExit(f"{option} must be a JSON object.") from None
+
+              if not isinstance(values, dict) or any(
+                  not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
+                  or not isinstance(value, str)
+                  or "\0" in value
+                  for key, value in values.items()
+              ):
+                  raise SystemExit(f"{option} must map valid environment variable names to strings without NULs.")
+              return values
+
+
+          command = os.environ.pop("TEST_COMMAND")
+          env = read_env(os.environ.pop("TEST_ENV_JSON"), "test-env")
+          secret_env = read_env(os.environ.pop("TEST_SECRET_ENV_JSON"), "test-secret-env")
+          for value in secret_env.values():
+              for line in value.splitlines():
+                  if line.strip():
+                      print("::add-mask::" + line.replace("%", "%25"), flush=True)
+
+          os.environ.update(env)
+          os.environ.update(secret_env)
+          os.execve("/bin/bash", ["bash", "-e", "-o", "pipefail", "-c", command], os.environ)
+          PY
       - name: Upload coverage to Codecov
         if: env.CODECOV_TOKEN != '' && hashFiles(format('{0}/coverage.xml', inputs.project-directory)) != ''
         env:

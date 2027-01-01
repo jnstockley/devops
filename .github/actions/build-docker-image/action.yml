@@ -1,0 +1,36 @@
+---
+name: Build Docker image
+description: Build a caller's Docker image with the shared, pinned Docker build action.
+inputs:
+  file:
+    description: Dockerfile path relative to the caller's checkout.
+    default: Dockerfile
+  platforms:
+    description: Comma-separated target platforms.
+    default: linux/amd64,linux/arm64
+  build-args:
+    description: Newline-separated Docker build arguments.
+  push:
+    description: Publish to the registries named in the tags.
+    default: "false"
+  tags:
+    description: Newline- or comma-separated image tags.
+    required: true
+  annotations:
+    description: Newline-separated OCI annotations.
+  labels:
+    description: Newline-separated OCI labels.
+runs:
+  using: composite
+  steps:
+    - name: Build Docker image
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: ${{ inputs.file }}
+        platforms: ${{ inputs.platforms }}
+        build-args: ${{ inputs.build-args }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.tags }}
+        annotations: ${{ inputs.annotations }}
+        labels: ${{ inputs.labels }}

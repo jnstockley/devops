@@ -143,6 +143,20 @@ Add these inputs to the `docker-publish` job’s existing `with` block and map t
 
 The description update is optional and uses the caller repository’s description and README. For Docker Hub only, omit `publish-ghcr` and `packages: write`. To publish to both registries, keep `publish-ghcr: true` and its permissions alongside the Docker Hub inputs.
 
+## Reuse the build step with caller-managed registry authentication
+
+Use the [Docker build action](../.github/actions/build-docker-image/action.yml) when the calling job already
+checks out the source, configures Buildx, and logs in to its registries. Set
+`push: true` and supply the full image tags. The same job runs all authentication
+and publishing steps. The action accepts image metadata and build options.
+
+```yaml
+- uses: jnstockley/devops/.github/actions/build-docker-image@SHARED_WORKFLOW_SHA
+  with:
+    push: true
+    tags: your-docker-namespace/your-image:latest
+```
+
 ## Versions and retries
 
 - **Development versions** use the checkout commit’s UTC timestamp and the workflow run ID. Docker updates `dev` only while the build’s commit is still the configured publishing branch’s head.

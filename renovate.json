@@ -1,23 +1,26 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["helpers:pinGitHubActionDigestsToSemver"],
-  "labels": ["dependencies", "renovate"],
-  "addLabels": ["renovate::{{updateType}}"],
+  "extends": [
+    "github>jnstockley/devops//renovate/default",
+    "github>jnstockley/devops//renovate/actions"
+  ],
   "minimumReleaseAge": "7 days",
   "minimumReleaseAgeBehaviour": "timestamp-required",
-  "internalChecksFilter": "strict",
   "automerge": false,
   "automergeType": "pr",
   "platformAutomerge": false,
-  "separateMinorPatch": true,
   "vulnerabilityAlerts": {
-    "labels": ["renovate::security"],
+    "labels": [
+      "renovate::security"
+    ],
     "minimumReleaseAge": "7 days"
   },
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/ci-cd\\.yml$/"],
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci-cd\\.yml$/"
+      ],
       "matchStrings": [
         "image:\\s*docker\\.io/tonistiigi/binfmt:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ],
@@ -27,7 +30,9 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/ci-cd\\.yml$/"],
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci-cd\\.yml$/"
+      ],
       "matchStrings": [
         "image=docker\\.io/moby/buildkit:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ],
@@ -36,7 +41,9 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/workflow-smoke\\.yml$/"],
+      "managerFilePatterns": [
+        "/^\\.github/workflows/workflow-smoke\\.yml$/"
+      ],
       "matchStrings": [
         "go run github\\.com/rhysd/actionlint/cmd/actionlint@(?<currentValue>v[^\\s]+)"
       ],
@@ -47,31 +54,54 @@
   "packageRules": [
     {
       "description": "Label GitHub Actions updates",
-      "matchFileNames": [".github/workflows/**"],
-      "addLabels": ["github_actions"]
+      "matchFileNames": [
+        ".github/workflows/**"
+      ],
+      "addLabels": [
+        "github_actions"
+      ]
     },
     {
       "description": "Label Python dependency updates",
-      "matchManagers": ["pep621"],
-      "addLabels": ["python"]
+      "matchManagers": [
+        "pep621"
+      ],
+      "addLabels": [
+        "python"
+      ]
     },
     {
       "description": "Automerge eligible minor, patch, and digest updates",
-      "matchUpdateTypes": ["minor", "patch", "digest"],
-      "addLabels": ["patch"],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "addLabels": [
+        "patch"
+      ],
       "automerge": true
     },
     {
       "description": "Review minor updates while the current dependency version is below 1.0",
       "matchCurrentVersion": "/^v?0(?:\\.|$)/i",
-      "matchUpdateTypes": ["minor"],
+      "matchUpdateTypes": [
+        "minor"
+      ],
       "automerge": false
     },
     {
       "description": "Review action digests because a mutable tag may have moved recently",
-      "matchManagers": ["github-actions"],
-      "matchDatasources": ["github-tags", "github-releases"],
-      "matchUpdateTypes": ["digest"],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDatasources": [
+        "github-tags",
+        "github-releases"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
       "automerge": false
     }
   ]

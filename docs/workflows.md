@@ -75,7 +75,7 @@ jobs:
       test-env: '{"DATABASE_URL":"sqlite:///test.db","LOG_LEVEL":"debug"}'
     secrets:
       test-secret-env: >-
-        ${{ format('{{"API_KEY":{0}}}', toJSON(secrets.API_KEY)) }}
+        ${{ format('{{"API_KEY":{0}}}', toJSON(secrets.API_KEY || '')) }}
 ```
 
 ## Publish artifacts

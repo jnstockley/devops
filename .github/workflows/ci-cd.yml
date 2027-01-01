@@ -75,6 +75,8 @@ name: Python CI/CD
     secrets:
       codecov-token:
         description: Optional Codecov upload token.
+      test-api-key:
+        description: Optional API_KEY for the caller's test suite.
       dhi-username:
         description: Docker ID for authenticating to dhi.io.
       dhi-token:
@@ -143,6 +145,7 @@ jobs:
         working-directory: ${{ inputs.project-directory }}
         env:
           TEST_COMMAND: ${{ inputs.test-command }}
+          API_KEY: ${{ secrets.test-api-key }}
           UV_PYTHON: ${{ inputs.python-version != '' && steps.python.outputs.python-path || '' }}
         run: |
           export PYTHONPATH="src/${PYTHONPATH:+:$PYTHONPATH}"

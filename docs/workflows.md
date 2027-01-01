@@ -44,6 +44,7 @@ Add inputs under `jobs.ci.with`. For a package-only build, set `build-docker: fa
 | `python-version` | Version discovery | An explicit version selects the interpreter for uv even when the project has a different `.python-version`. |
 | `lint-command` | Ruff, ShellCheck, shfmt, and yamllint | The default runs from the checkout root. A replacement command starts in `project-directory`. |
 | `test-command` | pytest with branch coverage | Uses pytest discovery, strict config and markers, and coverage for `src`. Writes `coverage.xml` and `junit.xml` in the project directory. |
+| `test-env` | `{}` | JSON object mapping environment variable names to strings for the test command. |
 | `build-python` | `true` | Build and upload a wheel and source distribution. |
 | `build-docker` | `true` | Build and upload an OCI archive. |
 | `artifact-retention-days` | `7` | Retention for both build artifacts, subject to the caller repository’s limit. |
@@ -53,9 +54,29 @@ Add inputs under `jobs.ci.with`. For a package-only build, set `build-docker: fa
 
 Ruff checks lint and formatting with Git ignore filtering disabled. ShellCheck and shfmt check tracked shell files, including supported extensionless scripts with a shebang. Yamllint checks tracked YAML files. Dockerfiles can use the `VERSION` build argument.
 
-Map optional secrets explicitly under `jobs.ci.secrets`. Use `codecov-token` to upload coverage when the test command produces `coverage.xml`. If the test suite reads `API_KEY`, map the caller's existing GitHub secret to `test-api-key`. The shared workflow sets it only for the test command. For Docker Hardened Images, set `docker-hardened-images: true` and map `dhi-username` and a pull-only `dhi-token`. Fork and Dependabot PRs skip the Docker build when DHI authentication is enabled. Lint, tests, and any enabled Python build still run.
+Map optional secrets explicitly under `jobs.ci.secrets`. Use `codecov-token` to upload coverage when the test command produces `coverage.xml`. For Docker Hardened Images, set `docker-hardened-images: true` and map `dhi-username` and a pull-only `dhi-token`. Fork and Dependabot PRs skip the Docker build when DHI authentication is enabled. Lint, tests, and any enabled Python build still run.
 
 The workflow exposes `python-artifact-id`, `docker-artifact-id`, and `docker-version-tag` through `needs.ci.outputs`. Check the relevant artifact ID before publishing so disabled or skipped builds also skip deployment.
+
+### Set test environment variables
+
+Use `test-env` for ordinary values and `test-secret-env` for secrets. Both accept
+JSON objects with string values. The test command receives both maps, and a
+secret takes precedence when the same name appears in both. Use `toJSON` when
+building a map from existing GitHub secrets so quotation marks and newlines in
+the values are escaped. Keep credentials in the secret map so the test step
+can mask their values.
+
+```yaml
+jobs:
+  ci:
+    uses: jnstockley/devops/.github/workflows/ci-cd.yml@SHARED_WORKFLOW_SHA
+    with:
+      test-env: '{"DATABASE_URL":"sqlite:///test.db","LOG_LEVEL":"debug"}'
+    secrets:
+      test-secret-env: >-
+        ${{ format('{{"API_KEY":{0}}}', toJSON(secrets.API_KEY)) }}
+```
 
 ## Publish artifacts
 

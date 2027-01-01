@@ -1,0 +1,264 @@
+---
+name: Security scan
+
+"on":
+  workflow_call:
+    inputs:
+      scan-python-package:
+        type: boolean
+        default: false
+      scan-docker-image:
+        type: boolean
+        default: false
+      scan-git-secrets:
+        type: boolean
+        default: false
+      scan-static-code:
+        type: boolean
+        default: false
+      scan-actions-security:
+        type: boolean
+        default: false
+      scan-iac:
+        type: boolean
+        default: false
+      project-directory:
+        type: string
+        default: .
+      python-artifact-id:
+        type: string
+        default: ""
+      docker-artifact-id:
+        type: string
+        default: ""
+      docker-artifact-skipped:
+        type: boolean
+        default: false
+      block-on-findings:
+        type: boolean
+        default: false
+    outputs:
+      enabled-scans:
+        value: ${{ jobs.inventory.outputs.enabled-scans }}
+      python-package-report-id:
+        value: ${{ jobs.python-package.outputs.report-id }}
+      docker-image-report-id:
+        value: ${{ jobs.docker-image.outputs.report-id }}
+      git-secrets-report-id:
+        value: ${{ jobs.git-secrets.outputs.report-id }}
+      static-code-report-id:
+        value: ${{ jobs.static-code.outputs.report-id }}
+      actions-security-report-id:
+        value: ${{ jobs.actions-security.outputs.report-id }}
+      iac-report-id:
+        value: ${{ jobs.iac.outputs.report-id }}
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled-scans: ${{ steps.inventory.outputs.enabled-scans }}
+    steps:
+      - name: List enabled scanners
+        id: inventory
+        env:
+          SCAN_PYTHON_PACKAGE: ${{ inputs.scan-python-package }}
+          SCAN_DOCKER_IMAGE: ${{ inputs.scan-docker-image }}
+          SCAN_GIT_SECRETS: ${{ inputs.scan-git-secrets }}
+          SCAN_STATIC_CODE: ${{ inputs.scan-static-code }}
+          SCAN_ACTIONS_SECURITY: ${{ inputs.scan-actions-security }}
+          SCAN_IAC: ${{ inputs.scan-iac }}
+        shell: bash
+        run: |
+          python3 - <<'PY_SCRIPT'
+          import json
+          import os
+
+          enabled = [
+              name.removeprefix("SCAN_").lower().replace("_", "-")
+              for name, value in os.environ.items()
+              if name.startswith("SCAN_") and value == "true"
+          ]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"enabled-scans={json.dumps(sorted(enabled), separators=(',', ':'))}", file=output)
+          PY_SCRIPT
+
+  python-package:
+    name: Security scan (python-package)
+    if: inputs.scan-python-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCANNER: python-package
+      BUILD_ARTIFACT: ${{ inputs.python-artifact-id }}
+    outputs:
+      report-id: ${{ steps.report.outputs.artifact-id }}
+    steps: &scanner-steps
+      - name: Check out the caller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          fetch-depth: ${{ env.SCANNER == 'git-secrets' && '0' || '1' }}
+          persist-credentials: false
+      - name: Check out shared scanner code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # actionlint 1.7.12 predates the job workflow identity fields.
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          path: scanner-tools
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Validate artifact availability
+        if: env.SCANNER == 'python-package' || env.SCANNER == 'docker-image'
+        env:
+          SKIP_DOCKER: >-
+            ${{ inputs.docker-artifact-skipped && github.event_name == 'pull_request' &&
+              (github.event.pull_request.head.repo.full_name != github.repository ||
+               github.actor == 'dependabot[bot]') }}
+        shell: bash
+        run: |
+          if [[ "$SCANNER" == docker-image && "$SKIP_DOCKER" == true && -z "$BUILD_ARTIFACT" ]]; then
+            echo "SKIP_SCAN=true" >> "$GITHUB_ENV"
+          elif [[ ! "$BUILD_ARTIFACT" =~ ^[0-9]+$ ]]; then
+            echo "::error::The enabled $SCANNER scanner requires a build artifact ID."
+            exit 1
+          fi
+      - name: Download build artifact
+        if: env.BUILD_ARTIFACT != '' && env.SKIP_SCAN != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ env.BUILD_ARTIFACT }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/build-artifact
+      - name: Set up uv
+        if: env.SCANNER == 'python-package' || env.SCANNER == 'static-code' || env.SCANNER == 'actions-security'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+      - name: Install Trivy
+        if: >-
+          env.SKIP_SCAN != 'true' &&
+          (env.SCANNER == 'python-package' || env.SCANNER == 'docker-image' || env.SCANNER == 'iac')
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          asset=trivy_0.77.0_Linux-64bit.tar.gz
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/$asset" -o "$asset"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $asset" | sha256sum -c -
+          tar -xzf "$asset" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install Gitleaks
+        if: env.SCANNER == 'git-secrets'
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          asset=gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$asset" -o "$asset"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $asset" | sha256sum -c -
+          tar -xzf "$asset" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Check out Semgrep rules
+        if: env.SCANNER == 'static-code'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: semgrep/semgrep-rules
+          ref: 58d30412abfcfc47500ad2c6ffd5915741b18916
+          path: semgrep-rules
+          sparse-checkout: python/lang/security
+          persist-credentials: false
+      - name: Run scanner and write report
+        env:
+          PROJECT_DIRECTORY: ${{ inputs.project-directory }}
+        shell: bash
+        run: |
+          python=(python3)
+          if [[ "$SCANNER" == python-package ]]; then
+            python=(uv run --no-project --no-config --python 3.12 --with packaging==26.4 python)
+          fi
+          extra=()
+          if [[ "${SKIP_SCAN:-}" == true ]]; then
+            extra+=(--allow-docker-skip)
+          fi
+          "${python[@]}" scanner-tools/.github/scripts/security_scanning/scan.py \
+            "$SCANNER" "$RUNNER_TEMP/report.json" \
+            --source "$GITHUB_WORKSPACE/source" --project "$PROJECT_DIRECTORY" \
+            --input "$RUNNER_TEMP/build-artifact" \
+            --rules "$GITHUB_WORKSPACE/semgrep-rules/python/lang/security" "${extra[@]}"
+      - name: Save scanner report
+        id: report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-${{ env.SCANNER }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Apply PR blocking policy
+        if: github.event_name == 'pull_request' && inputs.block-on-findings
+        shell: bash
+        run: python3 scanner-tools/.github/scripts/security_scanning/scan.py gate "$RUNNER_TEMP/report.json"
+
+  docker-image:
+    name: Security scan (docker-image)
+    if: inputs.scan-docker-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCANNER: docker-image
+      BUILD_ARTIFACT: ${{ inputs.docker-artifact-id }}
+    outputs:
+      report-id: ${{ steps.report.outputs.artifact-id }}
+    steps: *scanner-steps
+
+  git-secrets:
+    name: Security scan (git-secrets)
+    if: inputs.scan-git-secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCANNER: git-secrets
+    outputs:
+      report-id: ${{ steps.report.outputs.artifact-id }}
+    steps: *scanner-steps
+
+  static-code:
+    name: Security scan (static-code)
+    if: inputs.scan-static-code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCANNER: static-code
+    outputs:
+      report-id: ${{ steps.report.outputs.artifact-id }}
+    steps: *scanner-steps
+
+  actions-security:
+    name: Security scan (actions-security)
+    if: inputs.scan-actions-security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCANNER: actions-security
+    outputs:
+      report-id: ${{ steps.report.outputs.artifact-id }}
+    steps: *scanner-steps
+
+  iac:
+    name: Security scan (iac)
+    if: inputs.scan-iac
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCANNER: iac
+    outputs:
+      report-id: ${{ steps.report.outputs.artifact-id }}
+    steps: *scanner-steps

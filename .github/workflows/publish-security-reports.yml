@@ -1,0 +1,133 @@
+---
+name: Publish security reports
+
+"on":
+  workflow_call:
+    inputs:
+      scan-result:
+        required: true
+        type: string
+      enabled-scans:
+        type: string
+        default: "[]"
+      python-package-report-id:
+        type: string
+        default: ""
+      docker-image-report-id:
+        type: string
+        default: ""
+      git-secrets-report-id:
+        type: string
+        default: ""
+      static-code-report-id:
+        type: string
+        default: ""
+      actions-security-report-id:
+        type: string
+        default: ""
+      iac-report-id:
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish security findings
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Verify scanner run completed
+        env:
+          SCAN_RESULT: ${{ inputs.scan-result }}
+        shell: bash
+        run: |
+          if [[ "$SCAN_RESULT" != success ]]; then
+            echo "::error::Security scan coverage is incomplete. See the individual scanner checks."
+            exit 1
+          fi
+      - name: Check out analyzed revision
+        if: inputs.enabled-scans != '[]'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+      - name: Check out shared report code
+        if: inputs.enabled-scans != '[]'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # actionlint 1.7.12 predates the job workflow identity fields.
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          path: scanner-tools
+          persist-credentials: false
+      - name: Download python-package report
+        if: inputs.python-package-report-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.python-package-report-id }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/reports/python-package
+      - name: Download docker-image report
+        if: inputs.docker-image-report-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.docker-image-report-id }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/reports/docker-image
+      - name: Download git-secrets report
+        if: inputs.git-secrets-report-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.git-secrets-report-id }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/reports/git-secrets
+      - name: Download static-code report
+        if: inputs.static-code-report-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.static-code-report-id }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/reports/static-code
+      - name: Download actions-security report
+        if: inputs.actions-security-report-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.actions-security-report-id }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/reports/actions-security
+      - name: Download iac report
+        if: inputs.iac-report-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.iac-report-id }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/reports/iac
+      - name: Deduplicate validated reports
+        if: inputs.enabled-scans != '[]'
+        env:
+          ENABLED_SCANS: ${{ inputs.enabled-scans }}
+        shell: bash
+        run: |
+          python3 scanner-tools/.github/scripts/security_scanning/publish.py \
+            "$RUNNER_TEMP/reports" "$GITHUB_WORKSPACE/source" "$RUNNER_TEMP/security.sarif"
+      - name: Save consolidated report
+        if: inputs.enabled-scans != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-consolidated-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/security.sarif
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload SARIF to Code Scanning
+        if: inputs.enabled-scans != '[]'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/security.sarif
+          checkout_path: ${{ github.workspace }}/source
+          wait-for-processing: true

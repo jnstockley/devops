@@ -6,9 +6,13 @@
 2. Open a labeled test PR and confirm **Workflow smoke checks** and **Release label** appear and pass. Import [`main-smoke-check.json`](../.github/rulesets/main-smoke-check.json) under **Settings → Rulesets → New ruleset → Import a ruleset**. The ruleset requires a PR, both checks, and a branch that is up to date with `main`. [Import a GitHub ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository#importing-a-ruleset)
 3. Install the [Mend Renovate GitHub App](https://github.com/apps/renovate) for this repository after the ruleset is active. For local checks and contribution conventions, see [`AGENTS.md`](../AGENTS.md).
 
-The read-only [smoke workflow](../.github/workflows/workflow-smoke.yml) runs on PRs, including Renovate PRs. It checks workflow syntax, runs lint and tests, installs the built wheel, checks the source archive, and verifies the AMD64 and ARM64 manifests and their digest after an OCI copy. Tests exercise the Docker publisher and release script with test doubles. Authenticated publishing and integrations require separate verification.
+The read-only [smoke workflow](../.github/workflows/workflow-smoke.yml) runs on PRs, including Renovate PRs. It checks workflow syntax, runs lint and tests, installs the built wheel, checks the source archive, and verifies the AMD64 and ARM64 manifests and their digest after an OCI copy. Tests exercise the Docker publisher and release script with test doubles. [Security scan tests](../tests/workflow-smoke/tests/test_security_scanning.py) cover the workflow guards, report normalization, OCI layouts, filtering, redaction, and SARIF consolidation. Authenticated publishing and integrations require separate verification.
 
 The read-only [Renovate validation workflow](../.github/workflows/validate-renovate.yml) runs Biome and the Renovate config validator on the shared presets, including the combined Docker preset and its two components. See the [Renovate guide](../renovate/README.md#validate-changes) for the local commands.
+
+## Verify security scanning releases
+
+Use the [caller examples](security-scanning.md#example-caller) in a Code Scanning-enabled test repository when validating a security workflow release. Check that opening and updating a PR targeting `main` saves individual reports. Check that a push to `main` runs the publisher after all enabled scans and associates the SARIF results with the pushed commit. After removing a fixture finding, repeat the main-branch scan to verify the alert clears. The local suite verifies SARIF generation and report handling without contacting Code Scanning.
 
 ## Renovate policy for this repository
 
@@ -32,6 +36,6 @@ Every PR to `main` needs at least one release label. These examples start from `
 | `minor` | Backward-compatible features | `v1.2.0` |
 | `patch` | Fixes, compatible dependency updates, and internal work | `v1.1.2` |
 
-After the first release, a push to `main` checks for changes to either reusable workflow since the latest stable release. The [release script](../.github/scripts/release-workflows.py) uses the labels that were present when those PRs merged. If several changes are pending, it applies one bump using the highest label. Internal-only changes, such as the smoke fixture or documentation, produce no release.
+After the first release, a push to `main` checks for changes to reusable workflows and their shipped security scanning helpers since the latest stable release. The [release script](../.github/scripts/release-workflows.py) uses the labels that were present when those PRs merged. If several changes are pending, it applies one bump using the highest label. Internal-only changes, such as the smoke fixture or documentation, produce no release.
 
 If GitHub has yet to return the merged PR or its timeline, rerun the failed job or dispatch **Release workflows** with the tag blank. If a reusable workflow change reached `main` without a labeled PR, enter an exact newer tag to release it manually. To review release notes first, create a GitHub release draft from the intended commit on `main` and publish it when ready.
